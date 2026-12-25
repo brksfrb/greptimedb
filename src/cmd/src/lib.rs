@@ -231,6 +231,6 @@ pub fn maybe_activate_heap_profile(memory_options: &common_options::memory::Memo
 mod blink_warm_pr_tests {
     #[test]
     fn test_blink_warm_pr_edit() {
-        assert_eq!(11 + 11, 22);
+        assert_eq!(12 + 12, 24);
     }
 }
