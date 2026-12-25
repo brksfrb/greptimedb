@@ -219,3 +219,11 @@ fn setup_human_panic() {
 
     common_telemetry::set_panic_hook();
 }
+
+#[cfg(test)]
+mod blink_greptime_bin_tests {
+    #[test]
+    fn test_blink_warm_pr_entrypoint() {
+        assert_eq!(21 * 2, 42);
+    }
+}
