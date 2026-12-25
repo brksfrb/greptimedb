@@ -224,6 +224,6 @@ fn setup_human_panic() {
 mod blink_greptime_bin_tests {
     #[test]
     fn test_blink_warm_pr_entrypoint() {
-        assert_eq!(21 * 2, 42);
+        assert_eq!(22 * 2, 44);
     }
 }
