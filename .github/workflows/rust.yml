@@ -135,7 +135,7 @@ jobs:
 
   check-riscv64:
     # Keep platform coverage on the nightly schedule and allow manual checks.
-    if: ${{ needs['github-script-tests'].result == 'success' && true && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
+    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
     needs: [github-script-tests]
     name: Check riscv64 build
     runs-on: blink
@@ -167,7 +167,7 @@ jobs:
 
   check-windows:
     # Keep platform coverage on the nightly schedule and allow manual checks.
-    if: ${{ needs['github-script-tests'].result == 'success' && true && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
+    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
     needs: [github-script-tests]
     name: Check Windows build
     runs-on: windows-2022
