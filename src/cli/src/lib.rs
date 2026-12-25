@@ -53,3 +53,11 @@ impl AttachCommand {
         unimplemented!("Wait for https://github.com/GreptimeTeam/greptimedb/issues/2373")
     }
 }
+
+#[cfg(test)]
+mod blink_cli_warm_tests {
+    #[test]
+    fn test_blink_cli_warm_pr() {
+        assert_eq!(40 + 2, 42);
+    }
+}
