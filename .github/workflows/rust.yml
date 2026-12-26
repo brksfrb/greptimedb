@@ -40,9 +40,9 @@ permissions:
 
 jobs:
   github-script-tests:
-    if: ${{ github.repository == 'GreptimeTeam/greptimedb' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: GitHub Script Tests (Rust CI)
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 5
     permissions:
       contents: read
@@ -64,9 +64,9 @@ jobs:
       - uses: ./.github/actions/github-script-tests
 
   fmt:
-    if: ${{ github.repository == 'GreptimeTeam/greptimedb' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Rustfmt
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +76,7 @@ jobs:
         with:
           tool: protoc@3.23.4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
           components: rustfmt
@@ -83,10 +84,10 @@ jobs:
         run: make fmt-check
 
   clippy:
-    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    if: ${{ needs['github-script-tests'].result == 'success' && true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     needs: [github-script-tests]
     name: Clippy
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -96,11 +97,13 @@ jobs:
         with:
           tool: protoc@3.23.4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
           components: clippy
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+        if: false # provided natively by Blink CI
         with:
           # Also restored by the `Check` job in checks.yml
           shared-key: "check-lint"
@@ -110,15 +113,16 @@ jobs:
         run: make clippy
 
   check-udeps:
-    if: ${{ github.repository == 'GreptimeTeam/greptimedb' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Check Unused Dependencies
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
       - name: Install cargo-shear
@@ -134,7 +138,7 @@ jobs:
     if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
     needs: [github-script-tests]
     name: Check riscv64 build
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -146,12 +150,14 @@ jobs:
       - name: Install riscv64 cross toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu g++-riscv64-linux-gnu
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
       - name: Add riscv64 target
         run: rustup target add riscv64gc-unknown-linux-gnu
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+        if: false # provided natively by Blink CI
         with:
           shared-key: "check-riscv64"
           cache-all-crates: "true"
@@ -179,10 +185,12 @@ jobs:
         with:
           version: "14.0"
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+        if: false # provided natively by Blink CI
         with:
           shared-key: "check-windows"
           cache-all-crates: "true"
@@ -193,9 +201,9 @@ jobs:
           RUSTFLAGS: "-D warnings"
 
   conflict-check:
-    if: ${{ github.repository == 'GreptimeTeam/greptimedb' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Check for conflict
-    runs-on: ubuntu-latest
+    runs-on: blink
     steps:
       - uses: actions/checkout@v4
         with:
@@ -204,8 +212,8 @@ jobs:
         uses: olivernybroe/action-conflict-finder@v4.0
 
   test:
-    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
-    runs-on: ubuntu-22.04-arm
+    if: ${{ needs['github-script-tests'].result == 'success' && true && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
+    runs-on: blink
     timeout-minutes: 60
     needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps]
     steps:
@@ -216,12 +224,15 @@ jobs:
         with:
           tool: protoc@3.23.4
       - uses: rui314/setup-mold@v1
+        if: false # provided natively by Blink CI
       - name: Install toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           cache: false
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+        if: false # provided natively by Blink CI
         with:
           # Shares cross multiple jobs
           shared-key: "coverage-test"
@@ -229,6 +240,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install latest nextest release
         uses: taiki-e/install-action@nextest
+        if: false # provided natively by Blink CI
 
       - name: Setup external services
         working-directory: tests-integration/fixtures
@@ -266,9 +278,9 @@ jobs:
           UNITTEST_LOG_DIR: "__unittest_logs"
 
   coverage:
-    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *' }}
+    if: ${{ needs['github-script-tests'].result == 'success' && true && github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *' }}
     needs: [github-script-tests]
-    runs-on: ubuntu-22.04-8-cores
+    runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -278,19 +290,23 @@ jobs:
         with:
           tool: protoc@3.23.4
       - uses: rui314/setup-mold@v1
+        if: false # provided natively by Blink CI
       - name: Install toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: false # provided natively by Blink CI
         with:
           components: llvm-tools
           cache: false
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+        if: false # provided natively by Blink CI
         with:
           # Shares cross multiple jobs
           shared-key: "coverage-test"
           save-if: false
       - name: Install latest nextest release
         uses: taiki-e/install-action@nextest
+        if: false # provided natively by Blink CI
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
 
@@ -332,10 +348,10 @@ jobs:
           verbose: true
 
   report-scheduled:
-    if: ${{ always() && github.repository == 'GreptimeTeam/greptimedb' && github.event_name == 'schedule' }}
+    if: ${{ always() && true && github.event_name == 'schedule' }}
     name: Report scheduled result
     needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps, test]
-    runs-on: ubuntu-latest
+    runs-on: blink
     timeout-minutes: 10
     permissions:
       contents: read
