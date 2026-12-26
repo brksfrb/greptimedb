@@ -1,77 +1,71 @@
+name: Rust CI
+run-name: "Blink replay - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
 on:
-  schedule:
-    # 23:00 Asia/Shanghai, everything. Conditions below treat any schedule other
-    # than the batch one as this run.
-    - cron: "0 15 * * *"
-    # 05:00, 11:00, and 17:00 Asia/Shanghai: a batch run of the PR suites on main.
-    - cron: "0 3,9,21 * * *"
-  merge_group:
-  pull_request:
-    types: [ opened, synchronize, reopened, ready_for_review ]
-    paths-ignore:
-      - 'docs/**'
-      - 'config/**'
-      - '**.md'
-      - '.dockerignore'
-      - 'docker/**'
-      - '.gitignore'
-      - 'grafana/**'
-      - 'Makefile'
   workflow_dispatch:
     inputs:
-      ci_command:
-        description: Internal comment-command marker
-        required: false
-        default: false
-        type: boolean
+      snapshot:
+        description: Upstream Rust CI merge snapshot
+        type: choice
+        required: true
+        options:
+          - pr-11663
+          - pr-11649
+          - pr-11611
+          - pr-11634
+          - pr-11629
+          - pr-11614
+          - pr-11606
+          - pr-11612
+          - pr-11610
+          - pr-11559
+      mode:
+        description: Test result reuse or an independent control
+        type: choice
+        required: true
+        default: standard
+        options:
+          - standard
+          - full
+          - negative
 
-name: Rust CI
-
-env:
-  SHEAR_VERSION: "1.13.4"
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
-
-# Least-privilege default for every job; jobs that need more grant it explicitly.
 permissions:
   contents: read
 
+env:
+  SHEAR_VERSION: "1.13.4"
+  REPLAY_SHA: ${{ fromJSON('{"pr-11663":"388be6b5e0dab21335c5f1b9c8d80c475872d59e","pr-11649":"2fdffac47d57708c5e69225a4116ff2c6d8d4269","pr-11611":"896a731692f48bc938a1e5e0deef0ebe382a66a2","pr-11634":"a48bd46cffe2483b0a34e13a44c91ffeeb846763","pr-11629":"025da34aa10fc6066f9b4c77ce2a8107b5bc7c07","pr-11614":"5b21cf75f9dcdfea7d978eea88f2035735c1d83f","pr-11606":"89b42a3db87c9ea0523dece80192a8d8e4a8951f","pr-11612":"107a7ec888107b3a0a61c9e1792f78969d8a6c9f","pr-11610":"7713f593522cec2b496aabe6b23596abefd0b43d","pr-11559":"41989d2ebec84b9bac0f886692c04f28289f1cfb"}')[inputs.snapshot] }}
+
+concurrency:
+  group: blink-pr10-replay
+  cancel-in-progress: false
+
 jobs:
   github-script-tests:
-    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: GitHub Script Tests (Rust CI)
     runs-on: blink
     timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
-      # Part of this required job on purpose: as a separate job, a rejection
-      # would skip the required checks, and GitHub counts skipped as passed.
-      - name: Check CI admission
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MAX_READY_PRS: ${{ vars.MAX_READY_PRS_WITH_CI || 10 }}
-        run: python3 .github/scripts/ci-admission.py
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - uses: ./.github/actions/github-script-tests
 
   fmt:
-    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Rustfmt
     runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - uses: taiki-e/install-action@v2
         with:
           tool: protoc@3.23.4
@@ -84,7 +78,6 @@ jobs:
         run: make fmt-check
 
   clippy:
-    if: ${{ needs['github-script-tests'].result == 'success' && true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     needs: [github-script-tests]
     name: Clippy
     runs-on: blink
@@ -92,7 +85,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - uses: taiki-e/install-action@v2
         with:
           tool: protoc@3.23.4
@@ -113,14 +110,17 @@ jobs:
         run: make clippy
 
   check-udeps:
-    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Check Unused Dependencies
     runs-on: blink
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         if: false # provided natively by Blink CI
         with:
@@ -133,93 +133,32 @@ jobs:
       - name: Check unused dependencies
         run: make check-udeps
 
-  check-riscv64:
-    # Keep platform coverage on the nightly schedule and allow manual checks.
-    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
-    needs: [github-script-tests]
-    name: Check riscv64 build
-    runs-on: blink
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - name: Install riscv64 cross toolchain
-        run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu g++-riscv64-linux-gnu
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-      - name: Add riscv64 target
-        run: rustup target add riscv64gc-unknown-linux-gnu
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        if: false # provided natively by Blink CI
-        with:
-          shared-key: "check-riscv64"
-          cache-all-crates: "true"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Run cargo check for riscv64
-        run: cargo check --locked --workspace --all-targets --features servers/dashboard --target riscv64gc-unknown-linux-gnu
-
-  check-windows:
-    # Keep platform coverage on the nightly schedule and allow manual checks.
-    if: ${{ needs['github-script-tests'].result == 'success' && github.repository == 'GreptimeTeam/greptimedb' && ((github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *') || github.event_name == 'workflow_dispatch') }}
-    needs: [github-script-tests]
-    name: Check Windows build
-    runs-on: windows-2022
-    timeout-minutes: 60
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-cyborg
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - uses: KyleMayes/install-llvm-action@v1
-        with:
-          version: "14.0"
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        if: false # provided natively by Blink CI
-        with:
-          shared-key: "check-windows"
-          cache-all-crates: "true"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Run cargo check for Windows
-        run: cargo check --locked --workspace --all-targets
-        env:
-          RUSTFLAGS: "-D warnings"
-
   conflict-check:
-    if: ${{ true && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     name: Check for conflict
     runs-on: blink
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - name: Merge Conflict Finder
         uses: olivernybroe/action-conflict-finder@v4.0
 
   test:
-    if: ${{ needs['github-script-tests'].result == 'success' && true && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.run_attempt > 1) }}
     runs-on: blink
     timeout-minutes: 60
     needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps]
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
+      - name: Confirm source revision
+        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
       - uses: taiki-e/install-action@v2
         with:
           tool: protoc@3.23.4
@@ -242,6 +181,19 @@ jobs:
         uses: taiki-e/install-action@nextest
         if: false # provided natively by Blink CI
 
+      - name: Disable test result reuse for full-suite control
+        if: inputs.mode == 'full'
+        run: echo 'KILN_TEST_CACHE=0' >> "$GITHUB_ENV"
+      - name: Seed a failing test in this disposable checkout only
+        if: inputs.mode == 'negative'
+        run: |
+          cat >> src/cmd/src/bin/greptime.rs <<'RUST'
+
+          #[test]
+          fn blink_expected_regression_1226() {
+              panic!("Blink benchmark negative control");
+          }
+          RUST
       - name: Setup external services
         working-directory: tests-integration/fixtures
         run: ../../.github/scripts/pull-test-deps-images.sh && docker compose up -d --wait
@@ -276,94 +228,3 @@ jobs:
           GT_KAFKA_ENDPOINTS: 127.0.0.1:9092
           GT_KAFKA_SASL_ENDPOINTS: 127.0.0.1:9093
           UNITTEST_LOG_DIR: "__unittest_logs"
-
-  coverage:
-    if: ${{ needs['github-script-tests'].result == 'success' && true && github.event_name == 'schedule' && github.event.schedule != '0 3,9,21 * * *' }}
-    needs: [github-script-tests]
-    runs-on: blink
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - uses: rui314/setup-mold@v1
-        if: false # provided natively by Blink CI
-      - name: Install toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          components: llvm-tools
-          cache: false
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        if: false # provided natively by Blink CI
-        with:
-          # Shares cross multiple jobs
-          shared-key: "coverage-test"
-          save-if: false
-      - name: Install latest nextest release
-        uses: taiki-e/install-action@nextest
-        if: false # provided natively by Blink CI
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@cargo-llvm-cov
-
-      - name: Setup external services
-        working-directory: tests-integration/fixtures
-        run: ../../.github/scripts/pull-test-deps-images.sh && docker compose up -d --wait
-
-      - name: Run nextest cases
-        run: cargo llvm-cov nextest --workspace --lcov --output-path lcov.info -F dashboard -F pg_kvbackend -F mysql_kvbackend -F ai_functions -F hdfs-object-store -F enterprise
-        env:
-          CARGO_BUILD_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
-          RUST_BACKTRACE: 1
-          RUST_MIN_STACK: 8388608 # 8MB, aligned with the test job
-          CARGO_INCREMENTAL: 0
-          # Runs the object-store matrix against the local MinIO from
-          # tests-integration/fixtures. Real AWS S3 is covered by the nightly
-          # jobs and by the release build.
-          GT_S3_BUCKET: greptime
-          GT_S3_ACCESS_KEY_ID: superpower_ci_user
-          GT_S3_ACCESS_KEY: superpower_password
-          GT_S3_REGION: us-west-2
-          GT_S3_ENDPOINT_URL: http://127.0.0.1:9000
-          GT_ETCD_TLS_ENDPOINTS: https://127.0.0.1:2378
-          GT_ETCD_ENDPOINTS: http://127.0.0.1:2379
-          GT_POSTGRES_ENDPOINTS: postgres://greptimedb:admin@127.0.0.1:5432/postgres
-          GT_POSTGRES15_ENDPOINTS: postgres://test_user:test_password@127.0.0.1:5433/postgres
-          GT_POSTGRES15_SCHEMA: test_schema
-          GT_MYSQL_ENDPOINTS: mysql://greptimedb:admin@127.0.0.1:3306/greptime_test
-          GT_KAFKA_ENDPOINTS: 127.0.0.1:9092
-          GT_KAFKA_SASL_ENDPOINTS: 127.0.0.1:9093
-          UNITTEST_LOG_DIR: "__unittest_logs"
-      - name: Codecov upload
-        uses: codecov/codecov-action@v4
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./lcov.info
-          flags: rust
-          fail_ci_if_error: false
-          verbose: true
-
-  report-scheduled:
-    if: ${{ always() && true && github.event_name == 'schedule' }}
-    name: Report scheduled result
-    needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps, test]
-    runs-on: blink
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write # report-ci-failure opens or closes an issue.
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-cyborg
-      - name: Report CI status
-        working-directory: cyborg
-        run: pnpm tsx bin/report-ci-failure.ts
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CI_REPORT_STATUS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
