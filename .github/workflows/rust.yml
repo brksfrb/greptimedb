@@ -1,5 +1,5 @@
 name: Rust CI
-run-name: "Blink storage check - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
+run-name: "Blink test storage check - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
 on:
   workflow_dispatch:
     inputs:
@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  capacity:
+  test:
     if: inputs.mode == 'capacity'
     runs-on: blink
     timeout-minutes: 5
@@ -55,6 +55,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
           df -h .
+          du -sh .
           TARGET="$(cargo metadata --no-deps --format-version 1 --offline --locked | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
           echo "cargo target $TARGET"
           echo "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-unset}"
@@ -62,6 +63,9 @@ jobs:
           for DIR in "$TARGET" "$PWD/target" "${CARGO_TARGET_DIR:-/nonexistent}"; do
             if test -d "$DIR"; then
               echo "resolved: $(realpath "$DIR")"
+              for PART in "$DIR" "$DIR/debug" "$DIR/debug/deps" "$DIR/debug/incremental" "$DIR/clippy"; do
+                if [ -d "$PART" ]; then realpath "$PART"; df -h "$PART"; du -sh "$PART/"; fi
+              done
               du -xh --max-depth=2 "$DIR" | sort -rh | head -20 || true
               python3 - "$DIR" <<'PY'
           import sys, pathlib, stat, collections, datetime
