@@ -1,5 +1,5 @@
 name: Rust CI
-run-name: "Blink capped - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
+run-name: "Blink serial - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
 on:
   workflow_dispatch:
     inputs:
@@ -150,7 +150,7 @@ jobs:
   test:
     runs-on: blink
     env:
-      CARGO_BUILD_JOBS: "2"
+      CARGO_BUILD_JOBS: "1"
     timeout-minutes: 60
     needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps]
     steps:
