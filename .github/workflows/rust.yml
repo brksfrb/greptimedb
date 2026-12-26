@@ -1,5 +1,5 @@
 name: Rust CI
-run-name: "Blink serial - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
+run-name: "Blink storage check - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
 on:
   workflow_dispatch:
     inputs:
@@ -22,11 +22,12 @@ on:
         description: Test result reuse or an independent control
         type: choice
         required: true
-        default: standard
+        default: capacity
         options:
           - standard
           - full
           - negative
+          - capacity
 
 permissions:
   contents: read
@@ -40,8 +41,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  github-script-tests:
-    name: GitHub Script Tests (Rust CI)
+  capacity:
+    if: inputs.mode == 'capacity'
     runs-on: blink
     timeout-minutes: 5
     steps:
@@ -50,201 +51,34 @@ jobs:
           repository: GreptimeTeam/greptimedb
           ref: ${{ env.REPLAY_SHA }}
           persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - uses: ./.github/actions/github-script-tests
-
-  fmt:
-    name: Rustfmt
-    runs-on: blink
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: GreptimeTeam/greptimedb
-          ref: ${{ env.REPLAY_SHA }}
-          persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-          components: rustfmt
-      - name: Check format
-        run: make fmt-check
-
-  clippy:
-    needs: [github-script-tests]
-    name: Clippy
-    runs-on: blink
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: GreptimeTeam/greptimedb
-          ref: ${{ env.REPLAY_SHA }}
-          persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-          components: clippy
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        if: false # provided natively by Blink CI
-        with:
-          # Also restored by the `Check` job in checks.yml
-          shared-key: "check-lint"
-          cache-all-crates: "true"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Run cargo clippy
-        run: make clippy
-
-  check-udeps:
-    name: Check Unused Dependencies
-    runs-on: blink
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: GreptimeTeam/greptimedb
-          ref: ${{ env.REPLAY_SHA }}
-          persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-      - name: Install cargo-shear
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-shear@${{ env.SHEAR_VERSION }}
-          fallback: none
-      - name: Check unused dependencies
-        run: make check-udeps
-
-  conflict-check:
-    name: Check for conflict
-    runs-on: blink
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: GreptimeTeam/greptimedb
-          ref: ${{ env.REPLAY_SHA }}
-          persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - name: Merge Conflict Finder
-        uses: olivernybroe/action-conflict-finder@v4.0
-
-  test:
-    runs-on: blink
-    env:
-      CARGO_BUILD_JOBS: "1"
-    timeout-minutes: 60
-    needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: GreptimeTeam/greptimedb
-          ref: ${{ env.REPLAY_SHA }}
-          persist-credentials: false
-      - name: Confirm source revision
-        run: test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: protoc@3.23.4
-      - uses: rui314/setup-mold@v1
-        if: false # provided natively by Blink CI
-      - name: Install toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: false # provided natively by Blink CI
-        with:
-          cache: false
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        if: false # provided natively by Blink CI
-        with:
-          # Shares cross multiple jobs
-          shared-key: "coverage-test"
-          cache-all-crates: "true"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install latest nextest release
-        uses: taiki-e/install-action@nextest
-        if: false # provided natively by Blink CI
-
-      - name: Disable test result reuse for full-suite control
-        if: inputs.mode == 'full'
-        run: echo 'KILN_TEST_CACHE=0' >> "$GITHUB_ENV"
-      - name: Seed a failing test in this disposable checkout only
-        if: inputs.mode == 'negative'
+      - name: Check space used by this fork's generated Cargo artifacts
         run: |
-          cat >> src/cmd/src/bin/greptime.rs <<'RUST'
-
-          #[test]
-          fn blink_expected_regression_1226() {
-              panic!("Blink benchmark negative control");
-          }
-          RUST
-      - name: Record test runner capacity
-        run: |
-          nproc
-          grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+          test "$(git rev-parse HEAD)" = "$REPLAY_SHA"
           df -h .
-          for f in /sys/fs/cgroup/memory.{max,events}; do
-            if [ -r "$f" ]; then echo "$f"; cat "$f"; fi
-          done
-      - name: Setup external services
-        working-directory: tests-integration/fixtures
-        run: ../../.github/scripts/pull-test-deps-images.sh && docker compose up -d --wait
-
-      - name: Test sketch declarations without enterprise support
-        run: cargo nextest run --locked -p api -p sql -p store-api --no-default-features --lib --no-tests=fail -E 'test(sketch)'
-        env:
-          CARGO_BUILD_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
-          CARGO_INCREMENTAL: 0
-
-      - name: Run nextest cases
-        run: cargo nextest run --workspace -F dashboard -F pg_kvbackend -F mysql_kvbackend -F ai_functions -F hdfs-object-store -F enterprise
-        env:
-          CARGO_BUILD_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
-          RUST_BACKTRACE: 1
-          RUST_MIN_STACK: 8388608 # 8MB
-          CARGO_INCREMENTAL: 0
-          # Runs the object-store matrix against the local MinIO from
-          # tests-integration/fixtures. Real AWS S3 is covered by the nightly
-          # jobs and by the release build.
-          GT_S3_BUCKET: greptime
-          GT_S3_ACCESS_KEY_ID: superpower_ci_user
-          GT_S3_ACCESS_KEY: superpower_password
-          GT_S3_REGION: us-west-2
-          GT_S3_ENDPOINT_URL: http://127.0.0.1:9000
-          GT_ETCD_TLS_ENDPOINTS: https://127.0.0.1:2378
-          GT_ETCD_ENDPOINTS: http://127.0.0.1:2379
-          GT_POSTGRES_ENDPOINTS: postgres://greptimedb:admin@127.0.0.1:5432/postgres
-          GT_POSTGRES15_ENDPOINTS: postgres://test_user:test_password@127.0.0.1:5433/postgres
-          GT_POSTGRES15_SCHEMA: test_schema
-          GT_MYSQL_ENDPOINTS: mysql://greptimedb:admin@127.0.0.1:3306/greptime_test
-          GT_KAFKA_ENDPOINTS: 127.0.0.1:9092
-          GT_KAFKA_SASL_ENDPOINTS: 127.0.0.1:9093
-          UNITTEST_LOG_DIR: "__unittest_logs"
-
-      - name: Record final memory counters
-        if: always()
-        run: |
-          grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
-          grep -E '^oom_kill ' /proc/vmstat || true
-          df -h .
-          for f in /sys/fs/cgroup/memory.{peak,events}; do
-            if [ -r "$f" ]; then echo "$f"; cat "$f"; fi
+          TARGET="$(cargo metadata --no-deps --format-version 1 --offline --locked | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+          echo "cargo target $TARGET"
+          echo "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-unset}"
+          echo "pwd $PWD"
+          for DIR in "$TARGET" "$PWD/target" "${CARGO_TARGET_DIR:-/nonexistent}"; do
+            if test -d "$DIR"; then
+              echo "resolved: $(realpath "$DIR")"
+              du -xh --max-depth=2 "$DIR" | sort -rh | head -20 || true
+              python3 - "$DIR" <<'PY'
+          import sys, pathlib, stat, collections, datetime
+          t=pathlib.Path(sys.argv[1])
+          def group(d):
+              s=d.stat()
+              when=datetime.datetime.fromtimestamp(s.st_mtime, datetime.timezone.utc).strftime('%m-%d %H')
+              typ=d.suffix or ('executable' if s.st_mode & 0o111 else 'other')
+              return when,typ,s.st_blocks*512
+          counts=collections.Counter()
+          for d in (t/'debug'/'deps').glob('*'):
+              if d.is_symlink() or not d.is_file(): continue
+              wh,typ,b=group(d)
+              counts[(wh,typ)] += b
+          print('debug/deps size MiB by UTC hour and type')
+          for key,b in counts.most_common(25): print(*key,b//1048576)
+          PY
+              break
+            fi
           done
