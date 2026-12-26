@@ -1,5 +1,5 @@
 name: Rust CI
-run-name: "Blink replay - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
+run-name: "Blink capped - ${{ inputs.snapshot }} - ${{ inputs.mode }}"
 on:
   workflow_dispatch:
     inputs:
@@ -149,6 +149,8 @@ jobs:
 
   test:
     runs-on: blink
+    env:
+      CARGO_BUILD_JOBS: "2"
     timeout-minutes: 60
     needs: [github-script-tests, conflict-check, clippy, fmt, check-udeps]
     steps:
@@ -194,6 +196,14 @@ jobs:
               panic!("Blink benchmark negative control");
           }
           RUST
+      - name: Record test runner capacity
+        run: |
+          nproc
+          grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+          df -h .
+          for f in /sys/fs/cgroup/memory.{max,events}; do
+            if [ -r "$f" ]; then echo "$f"; cat "$f"; fi
+          done
       - name: Setup external services
         working-directory: tests-integration/fixtures
         run: ../../.github/scripts/pull-test-deps-images.sh && docker compose up -d --wait
@@ -228,3 +238,13 @@ jobs:
           GT_KAFKA_ENDPOINTS: 127.0.0.1:9092
           GT_KAFKA_SASL_ENDPOINTS: 127.0.0.1:9093
           UNITTEST_LOG_DIR: "__unittest_logs"
+
+      - name: Record final memory counters
+        if: always()
+        run: |
+          grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+          grep -E '^oom_kill ' /proc/vmstat || true
+          df -h .
+          for f in /sys/fs/cgroup/memory.{peak,events}; do
+            if [ -r "$f" ]; then echo "$f"; cat "$f"; fi
+          done
